@@ -1,141 +1,58 @@
-# Cliente FTP Concurrente (Linux)
+# Cliente FTP concurrente en C
 
-**Autor:** Mateo Cumbal
-**Asignatura:** Sistemas Distribuidos
-**Archivo Principal:** `CumbalM-clienteFTP.c`
+Cliente de FTP para Linux escrito en C con sockets y procesos, según el RFC 959. Sube y baja archivos en segundo plano: mientras una transferencia corre, la terminal sigue libre para otros comandos.
 
-Este proyecto implementa un cliente FTP funcional en lenguaje C, diseñado bajo el estándar RFC 959. Su arquitectura permite manejar conexiones de control y datos separadas, destacando por su capacidad de **concurrencia**: permite subir (STOR) y descargar (RETR) archivos en segundo plano sin bloquear la terminal del usuario.
+Lo hice para la materia Sistemas Distribuidos de la Escuela Politécnica Nacional.
 
-## Características Técnicas
+## Cómo funciona
 
-* **Arquitectura:** Modelo Cliente-Servidor con sockets TCP y manejo de procesos (`fork`).
-* **Modos de Datos:** Soporte completo para modo Pasivo (`PASV`) y Activo (`PORT`).
-* **Concurrencia Real:**
-    * Cada transferencia de archivos se ejecuta en un proceso hijo independiente.
-    * El proceso hijo establece una **nueva conexión de control**, se re-autentica automáticamente y negocia su propio canal de datos.
-* **Simulación para Pruebas:**
-    * Se utiliza un buffer reducido de **128 bytes** y un retardo artificial (`usleep`) en el bucle de transferencia.
-    * **Objetivo:** Esto permite visualizar la concurrencia y el estado de los procesos en `ps aux` incluso en conexiones locales rápidas (`localhost`) con archivos de 5MB.
-* **Gestión de Recursos:** Implementación de `waitpid` con `WNOHANG` para la limpieza no bloqueante de procesos zombies.
+- **Una transferencia, un proceso:** cada `RETR` o `STOR` se ejecuta en un proceso hijo creado con `fork`, que abre su propia conexión de control, inicia sesión y negocia su canal de datos.
+- **Modo pasivo y activo:** se elige con `MODE PASV` o `MODE PORT`, y se puede cambiar entre una transferencia y otra.
+- **Sin procesos zombis acumulados:** el proceso padre recoge a los hijos terminados con `waitpid` y `WNOHANG`, sin bloquearse.
 
-## Requisitos Previos
+La transferencia usa a propósito un buffer de 128 bytes y una pausa corta, para que dos descargas simultáneas se puedan observar aun en `localhost`.
 
-1.  Compilador `gcc`.
-2.  Servidor FTP local (recomendado: `vsftpd`).
-3.  Sistema Operativo Linux.
+## Compilar
 
-## Configuración del Servidor (vsftpd)
+Necesitas Linux, `gcc` y `make`.
 
-Para que el cliente funcione correctamente (especialmente la escritura de archivos y la concurrencia), debe configurar el servidor local.
+```bash
+make CumbalM-clienteFTP
+```
 
-1.  Edite el archivo de configuración:
-    ```bash
-    sudo nano /etc/vsftpd.conf
-    ```
+`make` sin argumentos crea además dos archivos de prueba de 5 MB.
 
-2.  Asegúrese de tener estas líneas descomentadas o agregadas:
-    ```ini
-    anonymous_enable=NO
-    local_enable=YES
-    write_enable=YES           # Indispensable para STOR, MKD, RMD
-    # chroot_local_user=NO     # Opcional: permite navegar fuera del home
-    ```
+## Usar
 
-3.  Guarde los cambios (`Ctrl+O`, `Enter`, `Ctrl+X`) y reinicie el servicio:
-    ```bash
-    sudo systemctl restart vsftpd
-    ```
-
-## Compilación y Preparación
-
-El proyecto incluye un `Makefile` automatizado que compila el código y genera los archivos binarios de prueba (5MB) en un solo paso.
-
-1.  **Compilar y generar archivos de prueba:**
-    ```bash
-    make
-    ```
-    *(Esto creará el ejecutable `CumbalM-clienteFTP`, `archivo_cliente.bin` y `archivo_server.bin`)*.
-
-2.  **Mover el archivo de prueba al servidor:**
-    Para probar la descarga, debe mover el archivo generado a la carpeta raíz de su servidor FTP (usualmente su home de usuario):
-    ```bash
-    mv archivo_server.bin ~/
-    ```
-
-## Secuencia de Prueba y Demostración
-
-Siga estos pasos estrictamente para evidenciar la concurrencia y el manejo de procesos zombies ante el profesor.
-
-### 1. Ejecución y Comandos Básicos
-Inicie el cliente y autentíquese:
 ```bash
 ./CumbalM-clienteFTP localhost
-# Ingrese su Usuario y Contraseña de Linux/FTP
 ```
-Pruebe comandos básicos:
-```text
-ftp> PWD
-ftp> MKD test_folder
-ftp> LIST
-ftp> CWD test_folder
-ftp> PWD
-ftp> CWD ..
-ftp> RMD test_folder
-```
-### 2. Prueba de Concurrencia (PASO CRÍTICO)
-Lanzaremos una subida y una descarga simultáneas usando modos opuestos.
 
-#### 1) En el cliente FTP:
+El segundo argumento es el puerto, si no es el 21: `./CumbalM-clienteFTP 127.0.0.1 2121`.
+
+| Comando | Qué hace |
+|---|---|
+| `LIST`, `PWD`, `CWD <dir>` | Ver archivos y moverse por el servidor |
+| `MKD <dir>`, `RMD <dir>`, `DELE <archivo>` | Crear y eliminar |
+| `STOR <archivo>` | Subir en segundo plano |
+| `RETR <archivo>` | Descargar en segundo plano |
+| `MODE PASV` o `MODE PORT` | Elegir el modo de datos |
+| `QUIT` | Salir |
+
+## Ver la concurrencia
+
+Con un servidor local como `vsftpd`, que necesita `write_enable=YES` para aceptar subidas:
+
 ```text
 ftp> MODE PASV
 ftp> STOR archivo_cliente.bin
-# “Subida iniciada en proceso PID=...”
-
 ftp> MODE PORT
 ftp> RETR archivo_server.bin
-# “Descarga iniciada en proceso PID=...”
 ```
-#### 2) En OTRA terminal:
-Ejecute:
-```text
-ps aux | grep CumbalM
-```
-**Debe ver 3 procesos activos:**
 
-1. El padre (control de terminal).
-2. Hijo subiendo.
-3. Hijo descargando.
-#### 3) Espere en el cliente FTP
+En otra terminal, `ps aux | grep CumbalM` muestra tres procesos: el principal y uno por cada transferencia.
 
-Ambas transferencias terminarán con “226 Transfer complete”.
+## Archivos
 
-#### 4) Verificación de Zombies
-
-En la otra terminal:
-```text
-ps aux | grep CumbalM
-```
-Debe ver procesos con estado Z o [defunct].
-
-#### 5) Limpieza de Zombies
-
-En el cliente FTP simplemente presione `ENTER` o ejecute:
-```text
-ftp> LIST
-```
-Esto activa el waitpid(WNOHANG) y limpia los zombies.
-#### 6) Verificación Final
-
-En otra terminal:
-```text
-ps aux | grep CumbalM
-```
-Solo debe quedar el proceso padre.
-
-### 3. Finalización
-
-Elimine los archivos creados y salga:
-```text
-ftp> DELE archivo_server.bin
-ftp> QUIT
-```
+- `CumbalM-clienteFTP.c`: comandos, modos de datos y transferencias.
+- `conexion.c`: conexión TCP con el servidor.

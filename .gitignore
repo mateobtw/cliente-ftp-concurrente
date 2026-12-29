@@ -1,0 +1,4 @@
+CumbalM-clienteFTP
+*.o
+archivo_cliente.bin
+archivo_server.bin

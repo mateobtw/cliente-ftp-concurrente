@@ -4,7 +4,7 @@
 CC = gcc
 CFLAGS = -Wall
 TARGET = CumbalM-clienteFTP
-SOURCES = CumbalM-clienteFTP.c connectTCP.c connectsock.c errexit.c
+SOURCES = CumbalM-clienteFTP.c conexion.c
 OBJS = $(SOURCES:.c=.o)
 
 # Regla principal

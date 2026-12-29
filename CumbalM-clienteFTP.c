@@ -256,6 +256,10 @@ void do_retr_child(const char *host, const char *service,
         exit(1);
     }
 
+    /* Tipo binario: en ASCII el servidor puede alterar los saltos de línea */
+    sprintf(cmd, "TYPE I");
+    sendCmd(s, cmd, res);
+
     /* Seleccionar modo de datos: PASV (0) o PORT (1) */
     int listenSock = -1;
     sdata = -1;
@@ -392,6 +396,10 @@ void do_stor_child(const char *host, const char *service,
         close(s);
         exit(1);
     }
+
+    /* Tipo binario: en ASCII el servidor puede alterar los saltos de línea */
+    sprintf(cmd, "TYPE I");
+    sendCmd(s, cmd, res);
 
     /* Seleccionar modo de datos: PASV (0) o PORT (1) */
     int listenSock = -1;
